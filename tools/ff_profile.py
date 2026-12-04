@@ -19,6 +19,10 @@ Profiles:
 - none: the image's value unchanged (= b10).
 - s2:   no encoders, no network, no encoder-only / unused external libraries. Decoders, ASSMA's audio filters and
         hardware decoding stay. Why each group goes: S2_DEGISIKLIK_PLANI.md §2.
+- tool: the separate ffmpeg / ffprobe build (docs/FFMPEG_HEDEFI_PLANI.md, ASSMA K458): S2, but with an allow-list
+        of encoders (PCM for WAV / pipes, Windows Media Foundation for H.264 / AAC), muxers (WAV, W64, raw PCM, MP4,
+        MOV) and protocols (file, pipe). Decoders, demuxers and filters are the same as S2 (the player's), checked by
+        tools/tool_components.py against the S2 release.
 """
 from __future__ import annotations
 
@@ -52,13 +56,32 @@ S2 = {
     ],
 }
 
-PROFILES = {'none': {}, 's2': S2}
+# K458: the ffmpeg tool. FFmpeg's configure: a later option wins per component, so '--disable-encoders' followed by
+# '--enable-encoder=a,b' leaves exactly a and b.
+TOOL_ENCODERS = ['pcm_s16le', 'pcm_s24le', 'pcm_s32le', 'pcm_f32le', 'h264_mf', 'aac_mf']
+TOOL_MUXERS = ['wav', 'w64', 'f32le', 's16le', 'mp4', 'mov']
+TOOL_PROTOCOLS = ['file', 'pipe']
+TOOL = {k: v for k, v in S2.items() if not k.startswith('encoders')}
+TOOL.update({
+    'encoders: only PCM (WAV, pipes) and Windows Media Foundation (H.264, AAC; the encoder is Windows\'s, K243)': [
+        '--disable-encoders', '--enable-encoder=' + ','.join(TOOL_ENCODERS), '--enable-mediafoundation',
+    ],
+    'muxers: WAV / W64 (Audio Extract, K453), raw PCM for pipes (peaks, K438), MP4 / MOV (proxies)': [
+        '--disable-muxers', '--enable-muxer=' + ','.join(TOOL_MUXERS),
+    ],
+    'protocols: local files and pipes only': [
+        '--disable-protocols', '--enable-protocol=' + ','.join(TOOL_PROTOCOLS),
+    ],
+})
+
+PROFILES = {'none': {}, 's2': S2, 'tool': TOOL}
 
 # K-S2 (link level): the copyleft components the profile removes. inventory.py stops the release if the linker took
 # even one object from any of them (stems as on the link line: -lssh -> ssh).
 MUST_NOT_LINK = {
     'none': [],
     's2': ['ssh', 'mp3lame', 'twolame', 'gme', 'chromaprint', 'aribb24', 'soxr', 'gmp', 'srt', 'zmq'],
+    'tool': ['ssh', 'mp3lame', 'twolame', 'gme', 'chromaprint', 'aribb24', 'soxr', 'gmp', 'srt', 'zmq'],
 }
 
 # K-S1: external-library decoders that may disappear, each with the reason it does not matter.
@@ -75,18 +98,21 @@ EXPECTED_GONE_DECODERS = {
         'libopenmpt': 'tracker music, not a broadcast format',
     },
 }
+EXPECTED_GONE_DECODERS['tool'] = EXPECTED_GONE_DECODERS['s2']
 
 # K-S1: filters that may disappear: only the filters of removed libraries (ZeroMQ control, VMAF metric, LV2 plugin
 # host). ASSMA's filters are checked separately (ff_components.py REQUIRED_FILTERS).
 EXPECTED_GONE_FILTERS = {
     'none': set(),
     's2': {'azmq', 'zmq', 'libvmaf', 'lv2'},
+    'tool': {'azmq', 'zmq', 'libvmaf', 'lv2'},
 }
 
 # K-S1: demuxers that may disappear (network-only, or of a removed library).
 EXPECTED_GONE_DEMUXERS = {
     'none': set(),
     's2': {'rtp', 'rtsp', 'sap', 'sdp', 'libgme', 'libopenmpt'},
+    'tool': {'rtp', 'rtsp', 'sap', 'sdp', 'libgme', 'libopenmpt'},
 }
 
 # Components that must NOT be switched off by any profile (S2 plan §2, "Korunanlar"). A profile that touches one of

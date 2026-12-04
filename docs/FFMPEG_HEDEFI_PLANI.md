@@ -1,6 +1,6 @@
 # İkinci hedef: ayrı LGPL FFmpeg yapısı — plan (taslak)
 
-**Durum (04.12.2026): taslak, kullanıcı onayı bekliyor.** Onaydan sonra workflow yazılır, ilk koşu birlikte yapılır.
+**Durum: onaylandı (05.12.2026, ASSMA K458).** Workflow yazılıyor; ilk koşu kullanıcıyla birlikte yapılacak.
 **Kaynak kararlar (ASSMA reposu):** K243 (kodlayıcılar ayrı LGPL FFmpeg yapısında, ayrı süreçte; H.264 = Media
 Foundation), K446 (waveform SE ile kare kare aynı yerde: `aresample=async=1:first_pts=0`), K438 (peak önbelleği,
 spektrogram), K453 (Audio Extract: işaretli kanallar → WAV), K441 (ses karşılaştırma / Stem Subtract).
@@ -45,14 +45,16 @@ libmpv bu işleri yapamaz: oynatıcıdır, dosyaya yazmaz; çözdüğü örnekle
 - `--disable-gpl` / `--disable-nonfree` (CONFIG_GPL 0, CONFIG_NONFREE 0), `--disable-network`.
 
 ## 4. Denetimler (biri kırmızıysa yayın çıkmaz) — libmpv'dekilerin aynısı, artı ikisi
-1. **Lisans kapısı** (`tools/inventory.py`): exe'lerin ve DLL'lerin bağlandığı her kütüphane `licences.tsv`'de; GPL,
+1. **Lisans kapısı** (`tools/ffmpeg_inventory.py`; `inventory.py` meson'a özgü olduğu için ayrı betik, aynı yöntem: map
+   dosyası + `licences.tsv`, artı çalışma zamanı içe aktarımları): exe'lerin ve DLL'lerin bağlandığı her kütüphane `licences.tsv`'de; GPL,
    nonfree, bilinmeyen = dur.
 2. **Bileşen listeleri** (`tools/ff_components.py`): kodlayıcılar **tam olarak** izin listesi; protokoller yalnız
    yerel; çözücü / demuxer / filtre listeleri S2 yayınıyla aynı.
-3. **Çözme eşitliği (yeni, K446 için):** aynı test dosyalarını `ffmpeg.exe` ile ve libmpv (`decode_probe.c`) ile çöz;
+3. **Çözme eşitliği (yeni, K446 için; `tools/parity_test.py`, ilk koşularda bilgi amaçlı, `strict_parity` ile kapı):** aynı test dosyalarını `ffmpeg.exe` ile ve libmpv (`decode_probe.c`) ile çöz;
    ham PCM örneklerinin SHA-256'sı ve **ilk örneğin zamanı** aynı olmalı. Waveform ile oynatmanın aynı yerde olmasının
    kanıtı.
-4. **Zaman testi (yeni, K446):** kendi yaptığımız flaş + tık dosyaları (`tools/make_test_media.sh`'e eklenir): başta ve
+4. **Zaman testi (yeni, K446):** kendi yaptığımız tık dosyaları (`tools/make_timing_media.sh`, `tools/timing_test.py`; libmpv iş akışı
+   değişmesin diye ayrı betik; flaş gerekmedi, video zamanı çözme eşitliğinde): başta ve
    ortada ses boşluğu olan, tıkın zamanı bilinen dosyalar. `aresample=async=1:first_pts=0` ile çıkan PCM'de tık tam
    beklenen örnekte olmalı (± 1 örnek). SE issue #15385'teki 0,7 sn kayma burada yakalanır.
 5. **Media Foundation:** Wine'da MF yok — `h264_mf` / `aac_mf` yalnız *derlendi mi* diye denetlenir (listede var mı);
@@ -79,3 +81,10 @@ libmpv bu işleri yapamaz: oynatıcıdır, dosyaya yazmaz; çözdüğü örnekle
   söyler. WAV, waveform, spektrogram MF'ye bağlı değil, her yerde çalışır.
 - **Sıra:** önce waveform ve WAV için gerekenler (PCM yolu); `h264_mf` / `aac_mf` aynı yapıda derlenir ama ASSMA'da
   proxy işi geldiğinde kullanılır.
+
+## 8. Uygulama (05.12.2026)
+- İş akışı: `.github/workflows/build-ffmpeg-tool.yml` (build → image-sources, test-media → test → release).
+- Betikler: `tools/build_ffmpeg_tool.sh`, `tools/ff_profile.py` (`tool`), `tools/tool_components.py`,
+  `tools/ffmpeg_inventory.py`, `tools/make_timing_media.sh`, `tools/timing_test.py`, `tools/parity_test.py`.
+- Zaman testi yerelde (Linux ffmpeg ile) 7/7 geçti: WAV, MOV, 0,5 sn geç başlayan MOV / MKV, AAC, ortasında 0,5 sn
+  boşluk olan MKV — tık beklenen örnekte.
