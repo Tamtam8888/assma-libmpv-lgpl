@@ -36,7 +36,7 @@ SYSTEM_DLLS = re.compile(
     r'comdlg32|comctl32|ws2_32|secur32|crypt32|bcrypt|ncrypt|psapi|version|winmm|msvcrt|ucrtbase|ntdll|'
     r'mfplat|mf|mfreadwrite|mfuuid|propsys|d3d9|d3d11|d3d12|dxgi|dxva2|evr|avrt|setupapi|cfgmgr32|imm32|'
     r'dwmapi|uxtheme|vfw32|avicap32|strmiids|ksuser|powrprof|userenv|dbghelp|opengl32|winhttp|wininet|'
-    r'iphlpapi|dnsapi|mpr|netapi32|rpcrt4|synchronization|windowscodecs)\.dll$', re.IGNORECASE)
+    r'iphlpapi|dnsapi|mpr|netapi32|rpcrt4|synchronization|windowscodecs|usp10|dwrite|d2d1|dinput8|hid|ole32|ws2_32)\.dll$', re.IGNORECASE)
 
 
 def make_vars(config_mak: Path) -> dict:
@@ -174,7 +174,13 @@ def main() -> int:
     for path, n in sorted(taken.items()):
         if path not in known and not path.startswith(str(build)):
             stem = stem_of(path)
-            entry = table.get(stem) or {'licence': '?', 'class': 'unknown', 'project': '?', 'source': '?'}
+            entry = table.get(stem)
+            # the mingw-w64 CRT / import libraries of the cross toolchain's sysroot (libmsvcrt.a, ...): first run b3 found
+            # them outside the compiler's search list, so they need their own rule (same licence as the other import libs)
+            if entry is None and ('/sysroot/' in path or path.startswith('/opt/ct-ng/')):
+                entry = {'licence': 'mingw-w64 import library / CRT (public domain, ZPL)', 'class': 'system',
+                         'project': 'mingw-w64', 'source': 'toolchain'}
+            entry = entry or {'licence': '?', 'class': 'unknown', 'project': '?', 'source': '?'}
             libs.append({'stem': stem, 'file': path, 'origin': 'other', 'members_taken': n, 'inside': True,
                          'pkgconfig': '', **entry})
             if entry['class'] not in ALLOWED:
