@@ -287,7 +287,8 @@ jobs:
         run: |
           set -eu
           mkdir -p out
-          python3 assma/tools/timing_test.py --ffmpeg "wine $PWD/tool/ffmpeg.exe" --media media --out out --strict
+          python3 assma/tools/timing_test.py --ffmpeg "wine $PWD/tool/ffmpeg.exe" --ffprobe "wine $PWD/tool/ffprobe.exe" \
+            --media media --out out --strict
       - name: Parity test (player libmpv vs tool ffmpeg.exe)
         env:
           REF: ${{ inputs.player_release }}
@@ -300,7 +301,7 @@ jobs:
           "${FFBUILD_CROSS_PREFIX}gcc" -O2 -Wall -Iplayer/include -o decode_probe.exe assma/tools/decode_probe.c
           flag=""; [ "$STRICT" = true ] && flag="--strict"
           python3 assma/tools/parity_test.py --probe decode_probe.exe --dll player/libmpv-2.dll \
-            --ffmpeg "wine $PWD/tool/ffmpeg.exe" --media media --out out $flag
+            --ffmpeg "wine $PWD/tool/ffmpeg.exe" --ffprobe "wine $PWD/tool/ffprobe.exe" --media media --out out $flag
           rm -rf out/probe
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
         if: always()

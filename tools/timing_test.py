@@ -7,14 +7,19 @@ the kind of error that is invisible until a subtitle is timed by eye. Every test
 its audio (tools/make_timing_media.sh); some start their audio 0.500 s after the video. The file is extracted with
 the command ASSMA will use:
 
-    ffmpeg -i <file> -map 0:a:0 -af aresample=async=1:first_pts=0 -c:a pcm_f32le -f wav <out>
+    ffmpeg -copyts -i <file> -map 0:a:0 -af aresample=48000:async=1:first_pts=<file start time × 48000> -c:a pcm_f32le -f wav <out>
 
-and the click must land on the expected sample: 48000, or 72000 when the audio starts 0.5 s late (the gap before
+Sample 0 of the WAV must be time 0 of the FILE (its start time over all streams, what the player calls 0), not the
+first sample of the audio: ffmpeg alone measures time from the streams it reads, so reading only the audio of a
+transport stream whose audio starts 0.5 s after the video would lose the 0.5 s. Hence -copyts and first_pts = the
+file's start time (from ffprobe) in samples - ASSMA K468.
+
+The click must land on the expected sample: 48000, or 72000 when the audio starts 0.5 s late (the gap before
 the audio is filled with silence, so sample 0 of the WAV is time 0 of the file, as in the player), or 96000 when a
 0.5 s hole sits before the click (the hole stays silence; SE issue #15385's 0.7 s shift is this kind of error).
 Lossless sources must hit the sample exactly; a lossy codec (AAC) may move the peak by a few samples.
 
-    timing_test.py --ffmpeg "wine ffmpeg.exe" --media <folder> --out <folder> [--strict]
+    timing_test.py --ffmpeg "wine ffmpeg.exe" --ffprobe "wine ffprobe.exe" --media <folder> --out <folder> [--strict]
 """
 from __future__ import annotations
 
@@ -36,6 +41,7 @@ CASES = {
     'click_delay500_flac.mkv': (72000, 0),
     'click_aac.mp4': (48000, 4),
     'click_gap500_flac.mkv': (96000, 0),
+    'click_delay500_mp2.ts': (72000, 2),
 }
 
 
@@ -62,9 +68,27 @@ def read_float_wav(path: Path) -> tuple[int, int, array]:
     return fmt[1], fmt[2], samples
 
 
+def file_start(ffprobe: list, path: Path) -> float:
+    """The file's start time over all streams (format start_time) - the player's time 0."""
+    r = subprocess.run(ffprobe + ['-v', 'error', '-show_entries', 'format=start_time', '-of', 'csv=p=0', str(path)],
+                       capture_output=True, text=True)
+    try:
+        return float(r.stdout.strip().splitlines()[0].strip().rstrip(','))
+    except (ValueError, IndexError):
+        return 0.0
+
+
+def extract_args(ffprobe: list, src: Path) -> list:
+    """ASSMA's extraction command (K467 / K468), everything before the output path."""
+    first = round(file_start(ffprobe, src) * 48000)
+    return ['-hide_banner', '-loglevel', 'error', '-nostdin', '-y', '-copyts', '-i', str(src), '-map', '0:a:0',
+            '-af', f'aresample=48000:async=1:first_pts={first}', '-c:a', 'pcm_f32le', '-f', 'wav']
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument('--ffmpeg', required=True, help='command that runs ffmpeg (may contain "wine ...")')
+    ap.add_argument('--ffprobe', required=True, help='command that runs ffprobe')
     ap.add_argument('--media', required=True)
     ap.add_argument('--out', required=True)
     ap.add_argument('--strict', action='store_true', help='exit 1 when a case fails')
@@ -72,6 +96,7 @@ def main() -> int:
     media, out = Path(args.media), Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     cmd = shlex.split(args.ffmpeg)
+    probe = shlex.split(args.ffprobe)
     rows = []
     for name, (want, tol) in CASES.items():
         src = media / name
@@ -81,10 +106,7 @@ def main() -> int:
             rows.append(row)
             continue
         wav = out / (name + '.wav')
-        run = subprocess.run(cmd + ['-hide_banner', '-loglevel', 'error', '-nostdin', '-y', '-i', str(src),
-                                    '-map', '0:a:0', '-af', 'aresample=async=1:first_pts=0',
-                                    '-c:a', 'pcm_f32le', '-f', 'wav', str(wav)],
-                             capture_output=True, text=True)
+        run = subprocess.run(cmd + extract_args(probe, src) + [str(wav)], capture_output=True, text=True)
         if run.returncode != 0 or not wav.is_file():
             row.update(result='error', detail=(run.stderr or '')[-400:])
             rows.append(row)
@@ -106,7 +128,7 @@ def main() -> int:
 
     failed = [r for r in rows if r['result'] != 'ok']
     md = ['# Timing test (ffmpeg tool build)', '',
-          'Command: `ffmpeg -i <file> -map 0:a:0 -af aresample=async=1:first_pts=0 -c:a pcm_f32le -f wav <out>`',
+          'Command: `ffmpeg -copyts -i <file> -map 0:a:0 -af aresample=48000:async=1:first_pts=<file start × 48000> -c:a pcm_f32le -f wav <out>`',
           '', '| file | expected sample | click found at | difference | tolerance | result |', '|---|---|---|---|---|---|']
     for r in rows:
         md.append(f"| {r['file']} | {r['expected']} | {r.get('peak', '-')} | {r.get('delta', '-')} | "

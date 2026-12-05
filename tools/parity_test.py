@@ -10,7 +10,7 @@ the tool's audio (ffmpeg.exe, the command ASSMA uses) are compared
   - and how far the samples differ over the length both have (max |a-b|; 0 means the same decoder output).
 Both run under Wine in the same toolchain image.
 
-    parity_test.py --probe decode_probe.exe --dll libmpv-2.dll --ffmpeg "wine ffmpeg.exe" --media M --out OUT [--strict]
+    parity_test.py --probe decode_probe.exe --dll libmpv-2.dll --ffmpeg "wine ffmpeg.exe" --ffprobe "wine ffprobe.exe" --media M --out OUT [--strict]
 """
 from __future__ import annotations
 
@@ -24,13 +24,12 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from timing_test import CASES, read_float_wav  # noqa: E402
+from timing_test import CASES, extract_args, read_float_wav  # noqa: E402
 
 # ASSMA K467: the player's audio graph starts with the same aresample=async=1:first_pts=0 as the tool. Without it libmpv
 # plays the samples back to back: a late audio start or a hole in the audio is closed up, and the sound after it is heard
 # early until the video catches up (b4: 0.5 s at the start, 0.5 s after a hole). With it, player = tool = file timestamps.
 AF_PLAYER = 'lavfi=[aresample=async=1:first_pts=0,aformat=sample_fmts=flt]'
-TOOL_ARGS = ['-map', '0:a:0', '-af', 'aresample=async=1:first_pts=0', '-c:a', 'pcm_f32le', '-f', 'wav']
 
 
 def peak(samples, channels):
@@ -43,6 +42,7 @@ def main() -> int:
     ap.add_argument('--probe', required=True)
     ap.add_argument('--dll', required=True)
     ap.add_argument('--ffmpeg', required=True)
+    ap.add_argument('--ffprobe', required=True)
     ap.add_argument('--media', required=True)
     ap.add_argument('--out', required=True)
     ap.add_argument('--strict', action='store_true')
@@ -54,6 +54,7 @@ def main() -> int:
     shutil.copy2(args.probe, work / 'decode_probe.exe')
     shutil.copy2(args.dll, work / 'libmpv-2.dll')
     ffmpeg = shlex.split(args.ffmpeg)
+    probe = shlex.split(args.ffprobe)
     rows = []
     for name, (want, tol) in CASES.items():
         src = Path(args.media) / name
@@ -67,8 +68,7 @@ def main() -> int:
                            cwd=work, capture_output=True, text=True, timeout=300,
                            env={**os.environ, 'WINEDEBUG': '-all'})
         tool_wav = out / (name + '.tool.wav')
-        t = subprocess.run(ffmpeg + ['-hide_banner', '-loglevel', 'error', '-nostdin', '-y', '-i', str(src)]
-                           + TOOL_ARGS + [str(tool_wav)], capture_output=True, text=True)
+        t = subprocess.run(ffmpeg + extract_args(probe, src) + [str(tool_wav)], capture_output=True, text=True)
         try:
             pc, prate, ps = read_float_wav(work / 'out.wav')
             tc, trate, ts = read_float_wav(tool_wav)
@@ -89,7 +89,7 @@ def main() -> int:
     bad = [r for r in rows if r['result'] not in ('ok', 'same place')]
     md = ['# Decode parity: ffmpeg.exe (tool) vs libmpv (player)', '',
           f'Player: decode_probe.exe + libmpv-2.dll, ao=pcm, af `{AF_PLAYER}`. '
-          f"Tool: `ffmpeg -i <file> {' '.join(TOOL_ARGS)} <out>`.", '',
+          'Tool: ASSMA\'s extraction command (timing_test.extract_args: -copyts, first_pts = file start).', '',
           'ok = click on the same sample and the samples equal (max |diff| ≤ 1e-6); same place = click on the same '
           'sample, samples differ a little (rounding in a converter); FAIL = the click is somewhere else.', '',
           '| file | expected | player click | tool click | player / tool samples | max abs diff | result |',
