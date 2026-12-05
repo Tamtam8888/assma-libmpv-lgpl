@@ -62,7 +62,10 @@ def candidate_stems(v: dict) -> list:
 
 def relink_maps(build: Path, v: dict) -> dict:
     """{binary (relative path): {archive path: members taken}} for every DLL and program FFmpeg built."""
-    targets = sorted(str(p.relative_to(build)) for p in build.glob('lib*/*.dll'))
+    # only the real, versioned DLLs (avcodec-63.dll); the unversioned names next to them are symlinks that make
+    # creates with 'ln -s' - relinking those makes no map (first run b2)
+    targets = sorted(str(p.relative_to(build)) for p in build.glob('lib*/*.dll')
+                     if not p.is_symlink() and re.search(r'-\d+\.dll$', p.name))
     targets += [t for t in ('ffmpeg_g.exe', 'ffprobe_g.exe') if (build / t).is_file()]
     result = {}
     for target in targets:
@@ -83,6 +86,8 @@ def relink_maps(build: Path, v: dict) -> dict:
                 path.unlink()
             os.replace(backup, path)
         assert sha256(path) == original, f'{target} changed during the inventory'
+        if not mapf.is_file():
+            raise SystemExit(f'ffmpeg_inventory: relinking {target} wrote no map file ({mapf.name})')
         members = {}
         text = mapf.read_text(errors='replace')
         for line in text.split('Archive member included', 1)[-1].splitlines():
