@@ -26,7 +26,10 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from timing_test import CASES, read_float_wav  # noqa: E402
 
-AF_PLAYER = 'lavfi=[aformat=sample_fmts=flt]'
+# ASSMA K467: the player's audio graph starts with the same aresample=async=1:first_pts=0 as the tool. Without it libmpv
+# plays the samples back to back: a late audio start or a hole in the audio is closed up, and the sound after it is heard
+# early until the video catches up (b4: 0.5 s at the start, 0.5 s after a hole). With it, player = tool = file timestamps.
+AF_PLAYER = 'lavfi=[aresample=async=1:first_pts=0,aformat=sample_fmts=flt]'
 TOOL_ARGS = ['-map', '0:a:0', '-af', 'aresample=async=1:first_pts=0', '-c:a', 'pcm_f32le', '-f', 'wav']
 
 

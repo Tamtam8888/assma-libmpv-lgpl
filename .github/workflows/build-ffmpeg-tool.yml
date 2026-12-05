@@ -14,7 +14,7 @@
 #     run-time import is ours, Windows' own, or a listed runtime DLL
 #   - tools/timing_test.py (Wine): a click at a known time lands on the expected sample after extraction
 #   - tools/parity_test.py (Wine): the player (libmpv) and the tool (ffmpeg.exe) put the click on the same sample;
-#     stops the release only when "strict_parity" is on (first runs: informative)
+#     the player uses ASSMA's audio graph head (aresample=async=1:first_pts=0, ASSMA K467); stops the release
 # Nothing from ASSMA is in this repository.
 name: Build LGPL ffmpeg tool
 
@@ -40,7 +40,7 @@ on:
       strict_parity:
         description: "Stop when the player and the tool disagree (parity test)"
         type: boolean
-        default: false
+        default: true
 
 permissions:
   contents: write
