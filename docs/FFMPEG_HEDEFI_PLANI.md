@@ -36,7 +36,7 @@ libmpv bu işleri yapamaz: oynatıcıdır, dosyaya yazmaz; çözdüğü örnekle
   - **Kodlayıcılar:** hepsi kapalı, yalnız izin listesi açık:
     `pcm_s16le, pcm_s24le, pcm_s32le, pcm_f32le` (WAV / boru), `h264_mf`, `aac_mf` (Media Foundation: kodlayıcıyı
     Windows taşır, lisansı Microsoft'ta — bizim yapıda patent sorusu taşıyan kodlayıcı yok).
-  - **Muxer'lar:** yalnız `wav`, `w64` (4 GB üstü), `f32le` / `s16le` (boru), `mp4`, `mov` (proxy).
+  - **Muxer'lar:** yalnız `wav`, `w64` (4 GB üstü), `pcm_f32le` / `pcm_s16le` (boru; `-f f32le` / `-f s16le`), `mp4`, `mov` (proxy).
   - **Protokoller:** yalnız `file`, `pipe` (ağ yok).
   - **Programlar:** `ffmpeg`, `ffprobe`; `ffplay` yok.
   - **Dış kütüphaneler:** S2'de çıkarılanlar burada da yok (libssh, LAME, TwoLAME, GME, Chromaprint, aribb24, soxr,

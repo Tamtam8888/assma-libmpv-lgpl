@@ -59,7 +59,9 @@ S2 = {
 # K458: the ffmpeg tool. FFmpeg's configure: a later option wins per component, so '--disable-encoders' followed by
 # '--enable-encoder=a,b' leaves exactly a and b.
 TOOL_ENCODERS = ['pcm_s16le', 'pcm_s24le', 'pcm_s32le', 'pcm_f32le', 'h264_mf', 'aac_mf']
-TOOL_MUXERS = ['wav', 'w64', 'f32le', 's16le', 'mp4', 'mov']
+# raw PCM muxers: their component names are pcm_<format> (the '-f f32le' format is the pcm_f32le muxer); first run b1
+# showed configure ignores the short names
+TOOL_MUXERS = ['wav', 'w64', 'pcm_f32le', 'pcm_s16le', 'mp4', 'mov']
 TOOL_PROTOCOLS = ['file', 'pipe']
 TOOL = {k: v for k, v in S2.items() if not k.startswith('encoders')}
 TOOL.update({
